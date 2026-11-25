@@ -3,6 +3,7 @@
 set -eu
 
 PROJECT_DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+original_path=$PATH
 PATH="$HOME/.local/bin:$PATH"
 export PATH
 
@@ -30,6 +31,9 @@ rtk init --global --codex
 
 printf '\n==> 同步全局 AGENTS.md\n'
 "$PROJECT_DIR/scripts/sync-agents.sh"
+
+printf '\n==> 准备 Codex CLI 和 Plannotator\n'
+PATH="$original_path" sh "$PROJECT_DIR/scripts/sync-review-tools.sh"
 
 printf '\n==> 验证安装结果\n'
 "$PROJECT_DIR/scripts/verify.sh"

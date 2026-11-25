@@ -10,7 +10,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: |
-          for script in install.sh scripts/sync-agents.sh scripts/verify.sh tests/scripts_test.sh; do
+          for script in install.sh scripts/sync-agents.sh scripts/sync-review-tools.sh scripts/verify.sh tests/scripts_test.sh; do
             sh -n "$script"
           done
           ./tests/scripts_test.sh

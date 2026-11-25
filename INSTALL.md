@@ -22,7 +22,7 @@
 
 ## 更新已有安装
 
-先获取本仓库最新版本，再根据新版手册检查本地状态。复用已可用的 Codex、RTK 和现有配置，只补齐适用于当前环境的新组件，或同步有变化的托管配置。Codex 和 RTK 本身的版本升级单独处理。
+先获取本仓库最新版本，再根据新版手册检查本地状态。复用已可用的工具和现有配置，补齐适用于当前环境的新组件。完整安装或单独运行审阅工具入口时，按稳定版策略检查 Codex CLI。RTK 的版本升级单独处理。
 
 已有克隆位于干净的 `main`、没有独立的本地提交，且 `origin` 指向本仓库时，在仓库根目录执行以下命令，适用于 macOS 和 Windows。
 
@@ -74,6 +74,7 @@ rtk gain
 - Codex 主目录中的 `AGENTS.md`、`AGENTS.override.md` 和 `config.toml`；
 - `CODEX_HOME` 环境变量；
 - 当前 Shell 的 PATH 配置。发现同一工具有多份安装时，记录当前实际使用的安装路径和版本。
+- `codex --version`、`plannotator --version` 和 `plannotator data-dir`。已安装 Plannotator 时核对文档与 Diff 审阅参数。
 
 向用户简短说明即将新增或更新的内容，再进入写操作。
 
@@ -132,6 +133,28 @@ rtk init --global --codex
 
 PATH 缺失时，根据当前 Shell 配置方式选择修复方法，展示变更并取得用户确认。Windows 优先由 winget 管理 PATH。
 
+### 机器级审阅工具
+
+全局规则和 RTK 同步后，运行当前平台的审阅工具入口。完整安装脚本也会执行这一段。
+
+```sh
+sh ./scripts/sync-review-tools.sh
+```
+
+```powershell
+.\scripts\sync-review-tools.ps1
+```
+
+- **Codex CLI。** 从 OpenAI 官方渠道核对稳定版。已有版本满足要求时直接复用。缺失时安装官方独立版。旧版优先执行 `codex update`，较早版本沿已识别的原安装方式更新。来源不明确时报告路径及所需版本。
+- **Plannotator。** 复用支持 `annotate --gate --json --result-file` 和 `review --patch-file --gate --json` 的现有 CLI。缺失时下载官方 `v0.29.3` 对应平台的二进制并验证 SHA-256。已有版本缺少所需参数时，按原安装方式处理。新装后确保本机 Codex 的 `PATH` 能找到 CLI。macOS、Linux 和 WSL 的默认位置是 `~/.local/bin`，Windows 默认是 `%LOCALAPPDATA%\plannotator`。Windows 新装时将该目录补入用户 PATH。
+- **个人配置。**
+  - 中文 Guided Review 指令保存在 `plannotator data-dir` 返回的目录下，文件名为 `guide-instructions.md`。Windows 原生环境的默认路径为 `%USERPROFILE%\.plannotator\guide-instructions.md`，实际位置以命令输出为准。仅在文件缺失时写入。 [官方数据目录说明](https://docs.plannotator.ai/open-source/reference/configuration#where-settings-live)
+  - 共享技能目录在 Windows 原生环境为 `%USERPROFILE%\.agents\skills\`，在 macOS、Linux 和 WSL 为 `~/.agents/skills/`。在对应目录补齐缺失的 `plannotator`、`plannotator-annotate`、`plannotator-last`、`plannotator-review`。 [官方 Windows 安装脚本](https://github.com/backnotprop/plannotator/blob/v0.29.3/scripts/install.ps1#L1529-L1530)
+  - 保留同名个人技能、导览、Hook 和 MCP 配置。发现旧 Plannotator 配置时报告位置，由用户决定如何处理。
+- **复验。** 重新打开发起审阅的 Codex 或终端，核对 `plannotator --version`、`plannotator data-dir` 和 `codex --version`。使用「问 Agent」时运行 `codex login` 完成首次登录。若异常中断后残留 `~/.codex-init-review-tools.lock`，先确认没有安装进程，再清理空锁目录并重跑。
+
+每个项目的 Spec、Design 和最终代码审阅由 [ai-dev-kit](https://github.com/Today-Weekly-Release-Company/ai-dev-kit) 项目同步接入。 [Codex CLI 官方说明](https://learn.chatgpt.com/docs/codex/cli#install-codex) · [Plannotator v0.29.3](https://github.com/backnotprop/plannotator/releases/tag/v0.29.3)
+
 ## 5. 验证
 
 执行只读验证脚本：
@@ -148,7 +171,7 @@ Windows 原生 PowerShell：
 
 如果 Windows 执行策略阻止仓库中的 `.ps1` 文件运行，先检查组织策略。个人设备可在用户确认后参考 [Microsoft 执行策略说明](https://learn.microsoft.com/powershell/module/microsoft.powershell.security/set-executionpolicy)选择合适的作用范围；保持限制时，由 AI 按本节逐项执行只读验证命令。
 
-所有项目均显示 `PASS` 后，提醒用户重启 Codex 或新建会话。
+所有项目均显示 `PASS` 后，提醒用户重启 Codex 或新建会话。完整安装同时核对机器级审阅工具的输出。
 
 ## 6. 可选接入 Code Inspector
 
@@ -191,6 +214,7 @@ Windows 原生 PowerShell：
 向用户报告：
 
 - RTK 的实际版本；
+- Codex CLI 和 Plannotator 的实际版本、已有设置的复用及补齐结果；
 - 已复用、新增或更新的组件和配置，以及实际验证结果；
 - 全局 `AGENTS.md` 的位置和备份位置（有备份时）；
 - Code Inspector 的接入项目和点击定位验证结果（执行了可选步骤时）；

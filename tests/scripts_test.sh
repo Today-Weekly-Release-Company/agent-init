@@ -48,15 +48,114 @@ EOF
 
 chmod +x "$STUB_BIN/rtk"
 
+cat > "$STUB_BIN/curl" <<'EOF'
+#!/bin/sh
+set -eu
+while [ "$1" != '-o' ]; do shift; done
+destination=$2
+url=$3
+printf '%s\n' "$url" >> "$HOME/downloads.log"
+case "$url" in
+  */channels/latest) printf '{"tag_name":"rust-v0.200.0"}\n' > "$destination" ;;
+  */codex/install.sh)
+    cat > "$destination" <<'INSTALL'
+#!/bin/sh
+set -eu
+[ "$1:$2:$CODEX_NON_INTERACTIVE" = '--release:0.200.0:1' ]
+mkdir -p "$HOME/.local/bin"
+cp "$FIXTURE_BIN/codex-fixture" "$HOME/.local/bin/codex"
+printf '0.200.0\n' > "$HOME/codex-version"
+INSTALL
+    ;;
+  */releases/download/v0.29.3/*.sha256)
+    if [ "${BROKEN_CHECKSUM:-}" = 'yes' ]; then
+      printf '%064d\n' 0 > "$destination"
+    else
+      if command -v shasum >/dev/null 2>&1; then
+        shasum -a 256 "$FIXTURE_BIN/plannotator-fixture" > "$destination"
+      else
+        sha256sum "$FIXTURE_BIN/plannotator-fixture" > "$destination"
+      fi
+    fi
+    ;;
+  */releases/download/v0.29.3/plannotator-*) cp "$FIXTURE_BIN/plannotator-fixture" "$destination" ;;
+  */v0.29.3/apps/skills/core/*/SKILL.md) printf 'official skill\n' > "$destination" ;;
+  */v0.29.3/apps/skills/core/*/agents/openai.yaml) printf 'official agent\n' > "$destination" ;;
+  *) printf '意外下载：%s\n' "$url" >&2; exit 1 ;;
+esac
+EOF
+cat > "$STUB_BIN/codex-fixture" <<'EOF'
+#!/bin/sh
+case "$1" in
+  --version) printf 'codex-cli %s\n' "$(cat "$HOME/codex-version")" ;;
+  --help) printf '  update  Update Codex\n' ;;
+  update) printf '0.200.0\n' > "$HOME/codex-version" ;;
+  *) exit 1 ;;
+esac
+EOF
+cat > "$STUB_BIN/plannotator-fixture" <<'EOF'
+#!/bin/sh
+case "$1" in
+  --version) printf 'plannotator 0.29.3\n' ;;
+  annotate) printf '%s\n' '--gate --json --result-file' ;;
+  review) printf '%s\n' '--gate --json --patch-file' ;;
+  data-dir) printf '%s\n' "$HOME/独立审阅目录" ;;
+  *) exit 1 ;;
+esac
+EOF
+chmod +x "$STUB_BIN/curl" "$STUB_BIN/codex-fixture" "$STUB_BIN/plannotator-fixture"
+
 HOME="$TEST_HOME" \
 CODEX_HOME="$TEST_HOME/.codex" \
 PATH="$STUB_BIN:/usr/bin:/bin" \
   "$PROJECT_DIR/scripts/verify.sh" >/dev/null
 
+mkdir -p "$TEST_HOME/.agents/skills/plannotator-review"
+printf '个人技能\n' > "$TEST_HOME/.agents/skills/plannotator-review/SKILL.md"
+printf '{"Stop":"plannotator plan"}\n' > "$TEST_HOME/.codex/hooks.json"
 HOME="$TEST_HOME" \
 CODEX_HOME="$TEST_HOME/.codex" \
 PATH="$STUB_BIN:/usr/bin:/bin" \
-  "$PROJECT_DIR/install.sh" >/dev/null
+FIXTURE_BIN="$STUB_BIN" \
+  "$PROJECT_DIR/install.sh" > "$TEST_ROOT/install.log"
+grep -Fq '旧计划 Hook' "$TEST_ROOT/install.log"
+[ "$(cat "$TEST_HOME/.codex/hooks.json")" = '{"Stop":"plannotator plan"}' ]
+[ -x "$TEST_HOME/.local/bin/plannotator" ]
+[ "$(cat "$TEST_HOME/codex-version")" = '0.200.0' ]
+for skill in plannotator plannotator-annotate plannotator-last; do
+  [ -f "$TEST_HOME/.agents/skills/$skill/agents/openai.yaml" ]
+done
+[ "$(cat "$TEST_HOME/.agents/skills/plannotator-review/SKILL.md")" = '个人技能' ]
+guide="$TEST_HOME/独立审阅目录/guide-instructions.md"
+grep -Fq '简体中文' "$guide"
+printf '个人导览\n' > "$guide"
+printf '0.198.0\n' > "$TEST_HOME/codex-version"
+: > "$TEST_HOME/downloads.log"
+HOME="$TEST_HOME" CODEX_HOME="$TEST_HOME/.codex" PATH="$STUB_BIN:/usr/bin:/bin" FIXTURE_BIN="$STUB_BIN" \
+  sh "$PROJECT_DIR/scripts/sync-review-tools.sh" >/dev/null
+[ "$(cat "$TEST_HOME/codex-version")" = '0.200.0' ]
+[ "$(cat "$guide")" = '个人导览' ]
+[ "$(cat "$TEST_HOME/downloads.log")" = 'https://releases.openai.com/codex/channels/latest' ]
+
+bad_home="$TEST_ROOT/bad-checksum"
+mkdir "$bad_home"
+if HOME="$bad_home" PATH="$STUB_BIN:/usr/bin:/bin" FIXTURE_BIN="$STUB_BIN" BROKEN_CHECKSUM=yes \
+  sh "$PROJECT_DIR/scripts/sync-review-tools.sh" > "$TEST_ROOT/bad.log" 2>&1; then
+  printf '校验失败时不应安装 Plannotator\n' >&2
+  exit 1
+fi
+grep -Fq '官方校验和不匹配' "$TEST_ROOT/bad.log"
+[ ! -e "$bad_home/.local/bin/plannotator" ]
+[ ! -e "$bad_home/.codex-init-review-tools.lock" ]
+
+conflict_home="$TEST_ROOT/conflict"
+mkdir -p "$conflict_home/.local/bin/plannotator"
+if HOME="$conflict_home" PATH="$STUB_BIN:/usr/bin:/bin" FIXTURE_BIN="$STUB_BIN" \
+  sh "$PROJECT_DIR/scripts/sync-review-tools.sh" > "$TEST_ROOT/conflict.log" 2>&1; then
+  printf '安装时应保留同名目录并报告冲突\n' >&2
+  exit 1
+fi
+[ -z "$(ls -A "$conflict_home/.local/bin/plannotator")" ]
 
 BROKEN_CODEX_HOME="$TEST_ROOT/broken/.codex"
 mkdir -p "$BROKEN_CODEX_HOME"

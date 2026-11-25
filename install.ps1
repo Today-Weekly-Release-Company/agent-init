@@ -23,5 +23,6 @@ if ($LASTEXITCODE -ne 0) { throw '检测到同名的非 Rust Token Killer rtk。
 if ($LASTEXITCODE -ne 0) { throw 'RTK Codex 全局集成失败。' }
 
 & (Join-Path $PSScriptRoot 'scripts/sync-agents.ps1')
+& (Join-Path $PSScriptRoot 'scripts/sync-review-tools.ps1')
 & (Join-Path $PSScriptRoot 'scripts/verify.ps1')
 Write-Output '安装完成。请重启 Codex 或新建会话。'
