@@ -235,18 +235,20 @@ esac
 
             $reviewFixture.ReleaseChecks = 0
             $manualAsset = Join-Path $testRoot 'fixture-v0.40.1.exe'
-            if ($isNativeWindows) {
-                $externalBinary = Join-Path $stubDir 'plannotator.cmd'
-                [IO.File]::WriteAllText($externalBinary, "@echo off`r`n`"$manualAsset`" %*`r`n", $utf8)
-            } else {
-                $externalBinary = Join-Path $stubDir 'plannotator.exe'
-                [IO.File]::Copy($manualAsset, $externalBinary)
+            $externalExtensions = if ($isNativeWindows) { '.cmd', '.bat' } else { '.exe' }
+            foreach ($extension in $externalExtensions) {
+                $externalBinary = Join-Path $stubDir "plannotator$extension"
+                if ($isNativeWindows) {
+                    [IO.File]::WriteAllText($externalBinary, "@echo off`r`n`"$manualAsset`" %*`r`n", $utf8)
+                } else {
+                    [IO.File]::Copy($manualAsset, $externalBinary)
+                }
+                & $reviewScript -UserHome $reviewHome -LocalData $reviewLocal | Out-Null
+                if ((& $externalBinary --version) -ne 'plannotator 0.40.1' -or $reviewFixture.ReleaseChecks -ne 0) {
+                    throw "PATH 上的 $extension 入口应继续由原渠道管理。"
+                }
+                [IO.File]::Delete($externalBinary)
             }
-            & $reviewScript -UserHome $reviewHome -LocalData $reviewLocal | Out-Null
-            if ((& $externalBinary --version) -ne 'plannotator 0.40.1' -or $reviewFixture.ReleaseChecks -ne 0) {
-                throw 'PATH 上其他渠道的 Plannotator 应继续由原渠道管理。'
-            }
-            [IO.File]::Delete($externalBinary)
             [IO.File]::Copy($manualAsset, $installed, $true)
             & $reviewScript -UserHome $reviewHome -LocalData $reviewLocal | Out-Null
             if ((& $installed --version) -ne 'plannotator 0.40.1' -or $reviewFixture.ReleaseChecks -ne 0) {
