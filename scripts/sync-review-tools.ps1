@@ -4,10 +4,13 @@
 )
 
 $ErrorActionPreference = 'Stop'
-$version = 'v0.29.3'
+$plannotatorRelease = 'https://github.com/backnotprop/plannotator/releases'
+$skillVersion = 'v0.29.3'
 $codexBin = if ($env:CODEX_INSTALL_DIR) { $env:CODEX_INSTALL_DIR } else { Join-Path $LocalData 'Programs/OpenAI/Codex/bin' }
 if (-not [IO.Path]::IsPathRooted($codexBin)) { $codexBin = Join-Path $UserHome $codexBin }
 $plannotatorBin = Join-Path $LocalData 'plannotator'
+$plannotatorDestination = Join-Path $plannotatorBin 'plannotator.exe'
+$plannotatorReceipt = Join-Path $plannotatorBin '.plannotator.codex-init'
 $previousPath = $env:PATH
 $previousUpdateCheck = $env:PLANNOTATOR_UPDATE_CHECK
 $previousCodexRelease = $env:CODEX_RELEASE
@@ -74,12 +77,14 @@ function Sync-CodexCli {
 }
 
 function Get-Plannotator {
-    return Get-Command plannotator.exe -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
+    $name = if ([Environment]::OSVersion.Platform -eq [PlatformID]::Win32NT) { 'plannotator' } else { 'plannotator.exe' }
+    return Get-Command $name -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
 }
 
-function Test-Plannotator([string]$Executable) {
+function Test-Plannotator([string]$Executable, [string]$ExpectedVersion) {
     $versionLine = (& $Executable --version | Out-String).Trim()
     if ($LASTEXITCODE -ne 0 -or $versionLine -notmatch '^plannotator\s+\S+') { return $false }
+    if ($ExpectedVersion -and $versionLine -cne "plannotator $($ExpectedVersion.Substring(1))") { return $false }
     $annotateHelp = & $Executable annotate --help | Out-String
     if ($LASTEXITCODE -ne 0) { return $false }
     $reviewHelp = & $Executable review --help | Out-String
@@ -89,26 +94,104 @@ function Test-Plannotator([string]$Executable) {
     return $true
 }
 
-function Install-Plannotator {
+function Get-LatestPlannotator {
+    $release = Invoke-RestMethod -UseBasicParsing -TimeoutSec 30 -Uri 'https://api.github.com/repos/backnotprop/plannotator/releases/latest'
+    if ($release.draft -ne $false -or $release.prerelease -ne $false -or [string]$release.tag_name -cnotmatch '^v[0-9]+\.[0-9]+\.[0-9]+$') {
+        throw '官方渠道未返回有效的 Plannotator 稳定版本。'
+    }
+    return [string]$release.tag_name
+}
+
+function Get-PlannotatorReceipt {
+    $item = Get-Item -LiteralPath $plannotatorReceipt -Force -ErrorAction SilentlyContinue
+    if (-not $item -or $item.PSIsContainer -or ($item.Attributes -band [IO.FileAttributes]::ReparsePoint)) { return }
+    $lines = [IO.File]::ReadAllLines($plannotatorReceipt)
+    if ($lines.Count -gt 0 -and $lines[0] -ceq 'codex-init/plannotator-v1') { return $lines }
+}
+
+function Get-ManagedPlannotatorHash {
+    try {
+        $item = Get-Item -LiteralPath $plannotatorDestination -Force -ErrorAction SilentlyContinue
+        if (-not $item -or $item.PSIsContainer -or ($item.Attributes -band [IO.FileAttributes]::ReparsePoint)) { return }
+        $receipt = Get-PlannotatorReceipt
+        if (-not $receipt) { return }
+        $digest = (Get-FileHash -LiteralPath $plannotatorDestination -Algorithm SHA256).Hash.ToLowerInvariant()
+        if ($receipt -ccontains $digest) { return $digest }
+    } catch { return }
+}
+
+function Test-CurrentPlannotator([string]$Executable, [string]$Latest) {
+    $line = (& $Executable --version | Out-String).Trim()
+    $parsed = [regex]::Match($line, '^plannotator ([0-9]+\.[0-9]+\.[0-9]+)$')
+    return ($LASTEXITCODE -eq 0 -and $parsed.Success -and [version]$parsed.Groups[1].Value -ge [version]$Latest.Substring(1))
+}
+
+function Publish-PlannotatorFile([string]$Source, [string]$Destination, [switch]$Replace) {
+    if (-not $Replace) {
+        [IO.File]::Move($Source, $Destination)
+        return
+    }
+    $backup = Join-Path $plannotatorBin ('.plannotator-rollback-' + [guid]::NewGuid().ToString('N'))
+    try {
+        [IO.File]::Replace($Source, $Destination, $backup)
+    } catch {
+        if ([IO.File]::Exists($backup)) {
+            try { [IO.File]::Move($backup, $Destination) }
+            catch { throw "无法自动恢复 $Destination。原文件保留在 $backup。$($_.Exception.Message)" }
+        }
+        throw
+    }
+    try { [IO.File]::Delete($backup) }
+    catch { Write-Warning "已替换 $Destination，无法清理备份 $backup。" }
+}
+
+function Install-Plannotator([string]$Version, [string]$PreviousHash) {
     $processor = if ($env:PROCESSOR_ARCHITEW6432) { $env:PROCESSOR_ARCHITEW6432 } else { $env:PROCESSOR_ARCHITECTURE }
     $arch = switch ($processor) { 'ARM64' { 'arm64' }; 'AMD64' { 'x64' }; default { throw 'Plannotator 不支持当前 Windows 架构。' } }
-    $asset = "https://github.com/backnotprop/plannotator/releases/download/$version/plannotator-win32-$arch.exe"
-    $download = Join-Path $temporary 'plannotator.exe'
-    $checksum = Join-Path $temporary 'plannotator.sha256'
-    Invoke-WebRequest -UseBasicParsing -TimeoutSec 120 -Uri $asset -OutFile $download
-    Invoke-WebRequest -UseBasicParsing -TimeoutSec 30 -Uri "$asset.sha256" -OutFile $checksum
-    $expected = [regex]::Match([IO.File]::ReadAllText($checksum), '^\s*([0-9a-fA-F]{64})(?:\s|$)').Groups[1].Value
-    if ($expected -ne (Get-FileHash -LiteralPath $download -Algorithm SHA256).Hash) { throw 'Plannotator 官方校验和不匹配。' }
-
-    [IO.Directory]::CreateDirectory($plannotatorBin) | Out-Null
-    $binaryTemporary = Join-Path $plannotatorBin ('.plannotator-' + [guid]::NewGuid().ToString('N'))
+    $asset = "$plannotatorRelease/download/$Version/plannotator-win32-$arch.exe"
+    $binaryStage = Join-Path $plannotatorBin ('.plannotator-' + [guid]::NewGuid().ToString('N'))
     try {
-        [IO.File]::Copy($download, $binaryTemporary)
-        [IO.File]::Move($binaryTemporary, (Join-Path $plannotatorBin 'plannotator.exe'))
+        [IO.Directory]::CreateDirectory($binaryStage) | Out-Null
+        $candidate = Join-Path $binaryStage 'plannotator.exe'
+        $checksum = Join-Path $binaryStage 'plannotator.sha256'
+        $ProgressPreference = 'SilentlyContinue'
+        try {
+            Invoke-WebRequest -UseBasicParsing -TimeoutSec 120 -Uri $asset -OutFile $candidate
+            Invoke-WebRequest -UseBasicParsing -TimeoutSec 30 -Uri "$asset.sha256" -OutFile $checksum
+        } catch { throw "无法下载 Plannotator $Version 二进制或校验和。$($_.Exception.Message)" }
+        $expected = [regex]::Match([IO.File]::ReadAllText($checksum), '^\s*([0-9a-fA-F]{64})(?:\s|$)').Groups[1].Value
+        if (-not $expected) { throw 'Plannotator 官方校验和格式无效。' }
+        if ($expected -ne (Get-FileHash -LiteralPath $candidate -Algorithm SHA256).Hash) { throw 'Plannotator 官方校验和不匹配。' }
+        try {
+            if (-not (Test-Plannotator $candidate $Version)) { throw '版本或审阅参数不符。' }
+            Get-PlannotatorDataDirectory $candidate | Out-Null
+        } catch { throw "Plannotator $Version 候选程序未通过版本或审阅能力验证。$($_.Exception.Message)" }
+        if ($PreviousHash -and (Get-ManagedPlannotatorHash) -ne $PreviousHash) { throw '安装文件已变更，请重跑并检查安装来源。' }
+        if (-not $PreviousHash -and (Get-Item -LiteralPath $plannotatorDestination -Force -ErrorAction SilentlyContinue)) {
+            throw "无法安装 $plannotatorDestination，请检查同名文件和权限。"
+        }
+
+        $candidateReceipt = Join-Path $binaryStage ([IO.Path]::GetFileName($plannotatorReceipt))
+        $receipt = @('codex-init/plannotator-v1', $expected.ToLowerInvariant())
+        # 先登记两个校验和。中断时，原程序和新程序都能按实际文件校验接续。
+        if ($PreviousHash) { [IO.File]::WriteAllLines($candidateReceipt, [string[]]($receipt + $PreviousHash)) }
+        else { [IO.File]::WriteAllLines($candidateReceipt, [string[]]$receipt) }
+        Publish-PlannotatorFile $candidateReceipt $plannotatorReceipt -Replace:([bool](Get-PlannotatorReceipt))
+
+        if ($PreviousHash) {
+            Publish-PlannotatorFile $candidate $plannotatorDestination -Replace
+            try {
+                [IO.File]::WriteAllLines($candidateReceipt, [string[]]$receipt)
+                Publish-PlannotatorFile $candidateReceipt $plannotatorReceipt -Replace
+            } catch { Write-Warning '已更新 Plannotator，安装回执保留上一版本的校验和。' }
+            Write-Output "Plannotator 已更新到 $Version。"
+        } else {
+            Publish-PlannotatorFile $candidate $plannotatorDestination
+            Write-Output "已安装 $Version。"
+        }
     } finally {
-        if ([IO.File]::Exists($binaryTemporary)) { [IO.File]::Delete($binaryTemporary) }
+        if ([IO.Directory]::Exists($binaryStage)) { [IO.Directory]::Delete($binaryStage, $true) }
     }
-    Write-Output "已安装 $version。"
 }
 
 function Add-PlannotatorUserPath {
@@ -120,7 +203,7 @@ function Add-PlannotatorUserPath {
     }
 }
 
-function Add-PlannotatorSettings([string]$Executable) {
+function Get-PlannotatorDataDirectory([string]$Executable) {
     $dataDirectory = (& $Executable data-dir | Out-String).Trim()
     $absolute = if ([Environment]::OSVersion.Platform -eq [PlatformID]::Win32NT) {
         $dataDirectory -match '^(?:[A-Za-z]:[\\/]|[\\/]{2})'
@@ -128,6 +211,11 @@ function Add-PlannotatorSettings([string]$Executable) {
     if ($LASTEXITCODE -ne 0 -or -not $absolute) {
         throw 'Plannotator data-dir 未返回绝对路径。'
     }
+    return $dataDirectory
+}
+
+function Add-PlannotatorSettings([string]$Executable) {
+    $dataDirectory = Get-PlannotatorDataDirectory $Executable
     [IO.Directory]::CreateDirectory($dataDirectory) | Out-Null
     $guide = Join-Path $dataDirectory 'guide-instructions.md'
     if (-not (Test-Path -LiteralPath $guide)) {
@@ -142,7 +230,7 @@ function Add-PlannotatorSettings([string]$Executable) {
         $skillTemporary = Join-Path $skills ('.codex-init-' + [guid]::NewGuid().ToString('N'))
         try {
             [IO.Directory]::CreateDirectory((Join-Path $skillTemporary 'agents')) | Out-Null
-            $source = "https://raw.githubusercontent.com/backnotprop/plannotator/$version/apps/skills/core/$name"
+            $source = "https://raw.githubusercontent.com/backnotprop/plannotator/$skillVersion/apps/skills/core/$name"
             Invoke-WebRequest -UseBasicParsing -TimeoutSec 60 -Uri "$source/SKILL.md" -OutFile (Join-Path $skillTemporary 'SKILL.md')
             Invoke-WebRequest -UseBasicParsing -TimeoutSec 60 -Uri "$source/agents/openai.yaml" -OutFile (Join-Path $skillTemporary 'agents/openai.yaml')
             [IO.Directory]::Move($skillTemporary, $destination)
@@ -174,17 +262,32 @@ try {
     [IO.Directory]::CreateDirectory($temporary) | Out-Null
     Sync-CodexCli
     $application = Get-Plannotator
-    $fresh = -not $application
-    if ($fresh) {
-        Install-Plannotator
+    $managed = -not $application
+    if (-not $application) {
+        Install-Plannotator (Get-LatestPlannotator)
         $application = Get-Plannotator
+    } elseif ([IO.Path]::GetFullPath($application.Source) -eq [IO.Path]::GetFullPath($plannotatorDestination)) {
+        $previousHash = Get-ManagedPlannotatorHash
+        if ($previousHash) {
+            $managed = $true
+            try {
+                $latest = Get-LatestPlannotator
+                if (-not (Test-CurrentPlannotator $application.Source $latest)) {
+                    Install-Plannotator $latest $previousHash
+                }
+            } catch {
+                $failure = $_.Exception.Message
+                if ((Get-ManagedPlannotatorHash) -eq $previousHash) { Write-Warning "Plannotator 更新失败，保留当前版本。$failure" }
+                else { Write-Warning "Plannotator 更新失败。$failure" }
+            }
+        }
     }
     if (-not $application -or -not (Test-Plannotator $application.Source)) {
         throw '现有 Plannotator 缺少所需参数，请按原安装方式更新。'
     }
     & $application.Source --version
-    if ([Environment]::OSVersion.Platform -eq [PlatformID]::Win32NT -and $LocalData -eq $env:LOCALAPPDATA -and
-        $application.Source -eq (Join-Path $plannotatorBin 'plannotator.exe')) {
+    if ($managed -and [Environment]::OSVersion.Platform -eq [PlatformID]::Win32NT -and $LocalData -eq $env:LOCALAPPDATA -and
+        $application.Source -eq $plannotatorDestination) {
         Add-PlannotatorUserPath
     }
     Add-PlannotatorSettings $application.Source

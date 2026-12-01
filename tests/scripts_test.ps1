@@ -6,6 +6,7 @@ $codexDir = Join-Path $testRoot '.codex'
 $stubDir = Join-Path $testRoot 'bin'
 $originalCodexHome = $env:CODEX_HOME
 $originalPath = $env:PATH
+$originalReviewData = $env:CODEX_INIT_TEST_REVIEW_DATA
 $utf8 = [System.Text.UTF8Encoding]::new($false)
 $isNativeWindows = [System.Environment]::OSVersion.Platform -eq [System.PlatformID]::Win32NT
 
@@ -53,28 +54,66 @@ try {
 
     & (Join-Path $projectDir 'scripts/verify.ps1')
 
-    $reviewHome = Join-Path $testRoot '审阅工具'
+    $reviewHome = Join-Path $testRoot 'review tools'
     $reviewLocal = Join-Path $reviewHome 'local'
-    $reviewData = Join-Path $reviewHome '数据'
+    $reviewData = Join-Path $reviewHome 'review data'
     $reviewSkills = Join-Path $reviewHome '.agents/skills'
     $existingSkill = Join-Path $reviewSkills 'plannotator-review/SKILL.md'
     [IO.Directory]::CreateDirectory((Split-Path -Parent $existingSkill)) | Out-Null
     [IO.File]::WriteAllText($existingSkill, '个人技能', $utf8)
     $hooksPath = Join-Path $codexDir 'hooks.json'
     [IO.File]::WriteAllText($hooksPath, '{"Stop":"plannotator plan"}', $utf8)
-    $reviewFixture = @{ Codex = '0.199.0'; Downloads = [Collections.Generic.List[string]]::new(); Plannotator = $false; BadChecksum = $false }
+    $env:CODEX_INIT_TEST_REVIEW_DATA = $reviewData
+    $reviewFixture = @{
+        Codex = '0.199.0'; Downloads = [Collections.Generic.List[string]]::new(); ReleaseChecks = 0
+        Tag = 'v0.40.1'; Prerelease = $false; BadChecksum = $false; BadDownload = $false
+    }
+    foreach ($fixtureVersion in '0.40.1', '0.40.2', '0.40.3') {
+        $reviewAsset = Join-Path $testRoot "fixture-v$fixtureVersion.exe"
+        $reviewHelp = if ($fixtureVersion -eq '0.40.3') { '--json' } else { '--gate --json --patch-file' }
+        if ($isNativeWindows) {
+            $source = Join-Path $testRoot 'PlannotatorFixture.cs'
+            $program = @'
+using System;
+class PlannotatorFixture {
+    static int Main(string[] args) {
+        switch (args[0]) {
+            case "--version": Console.WriteLine("plannotator __VERSION__"); break;
+            case "annotate": Console.WriteLine("--gate --json --result-file"); break;
+            case "review": Console.WriteLine("__REVIEW_HELP__"); break;
+            case "data-dir": Console.WriteLine(Environment.GetEnvironmentVariable("CODEX_INIT_TEST_REVIEW_DATA")); break;
+            default: return 1;
+        }
+        return 0;
+    }
+}
+'@
+            [IO.File]::WriteAllText($source, $program.Replace('__VERSION__', $fixtureVersion).Replace('__REVIEW_HELP__', $reviewHelp), $utf8)
+            $compiler = Join-Path $env:WINDIR 'Microsoft.NET/Framework/v4.0.30319/csc.exe'
+            & $compiler /nologo /target:exe "/out:$reviewAsset" $source
+            if ($LASTEXITCODE -ne 0) { throw '无法编译 Windows Plannotator 测试程序。' }
+        } else {
+            $program = @'
+#!/bin/sh
+case "$1" in
+    --version) printf 'plannotator __VERSION__\n' ;;
+    annotate) printf '%s\n' '--gate --json --result-file' ;;
+    review) printf '%s\n' '__REVIEW_HELP__' ;;
+    data-dir) printf '%s\n' "$CODEX_INIT_TEST_REVIEW_DATA" ;;
+    *) exit 1 ;;
+esac
+'@
+            [IO.File]::WriteAllText($reviewAsset, $program.Replace('__VERSION__', $fixtureVersion).Replace('__REVIEW_HELP__', $reviewHelp), $utf8)
+            & chmod +x $reviewAsset
+        }
+    }
 
     & {
         function Get-Command {
             param($Name, $CommandType)
             switch ($Name) {
                 'codex' { [PSCustomObject]@{ Source = 'Invoke-FixtureCodex' } }
-                'plannotator.exe' {
-                    if ($reviewFixture.Plannotator -or [IO.File]::Exists((Join-Path $reviewLocal 'plannotator/plannotator.exe'))) {
-                        [PSCustomObject]@{ Source = 'Invoke-FixturePlannotator' }
-                    }
-                }
-                default { Microsoft.PowerShell.Core\Get-Command @PSBoundParameters }
+                default { Microsoft.PowerShell.Core\Get-Command @PSBoundParameters -ErrorAction SilentlyContinue }
             }
         }
         function Invoke-FixtureCodex {
@@ -86,40 +125,44 @@ try {
                 default { throw 'Unexpected Codex arguments' }
             }
         }
-        function Invoke-FixturePlannotator {
-            $global:LASTEXITCODE = 0
-            switch ($args[0]) {
-                '--version' { 'plannotator 0.29.3' }
-                'annotate' { '--gate --json --result-file' }
-                'review' { '--gate --json --patch-file' }
-                'data-dir' { $reviewData }
-                default { throw 'Unexpected Plannotator arguments' }
-            }
-        }
         function Invoke-RestMethod {
             param([switch]$UseBasicParsing, $TimeoutSec, $Uri)
-            if ($Uri -ne 'https://releases.openai.com/codex/channels/latest') { throw "Unexpected release URL $Uri" }
-            [PSCustomObject]@{ tag_name = 'rust-v0.200.0' }
+            switch ($Uri) {
+                'https://releases.openai.com/codex/channels/latest' { [PSCustomObject]@{ tag_name = 'rust-v0.200.0' } }
+                'https://api.github.com/repos/backnotprop/plannotator/releases/latest' {
+                    $reviewFixture.ReleaseChecks++
+                    [PSCustomObject]@{ tag_name = $reviewFixture.Tag; draft = $false; prerelease = $reviewFixture.Prerelease }
+                }
+                default { throw "Unexpected release URL $Uri" }
+            }
         }
         function Invoke-WebRequest {
             param([switch]$UseBasicParsing, $TimeoutSec, $Uri, $OutFile)
             $reviewFixture.Downloads.Add($Uri)
+            $tag = [regex]::Match($Uri, '/releases/download/(v0\.40\.[123])/').Groups[1].Value
+            $reviewAsset = Join-Path $testRoot "fixture-$tag.exe"
+            if ($tag -and $Uri -match '/plannotator-win32-(?:arm64|x64)\.exe$') {
+                if ($reviewFixture.BadDownload) { throw 'Fixture download interrupted' }
+                [IO.File]::Copy($reviewAsset, $OutFile)
+                return
+            }
             $content = switch -Regex ($Uri) {
-                '/releases/download/v0\.29\.3/plannotator-win32-(?:arm64|x64)\.exe$' { 'fixture binary' }
-                '/releases/download/v0\.29\.3/plannotator-win32-(?:arm64|x64)\.exe\.sha256$' {
+                '/releases/download/v0\.40\.[123]/plannotator-win32-(?:arm64|x64)\.exe\.sha256$' {
                     if ($reviewFixture.BadChecksum) { '0' * 64 } else {
-                        (Get-FileHash -LiteralPath (Join-Path (Split-Path -Parent $OutFile) 'plannotator.exe') -Algorithm SHA256).Hash
+                        (Get-FileHash -LiteralPath $reviewAsset -Algorithm SHA256).Hash
                     }
                 }
-                '/v0\.29\.3/apps/skills/core/plannotator[^/]*(?:/SKILL\.md|/agents/openai\.yaml)$' { 'official fixture skill' }
+                '/apps/skills/core/plannotator[^/]*(?:/SKILL\.md|/agents/openai\.yaml)$' { 'official fixture skill' }
                 default { throw "Unexpected download URL $Uri" }
             }
             [IO.File]::WriteAllText($OutFile, $content, $utf8)
         }
 
         $originalArchitecture = $env:PROCESSOR_ARCHITECTURE
+        $originalTranslatedArchitecture = $env:PROCESSOR_ARCHITEW6432
         try {
             $env:PROCESSOR_ARCHITECTURE = 'AMD64'
+            $env:PROCESSOR_ARCHITEW6432 = 'ARM64'
             $reviewScript = Join-Path $projectDir 'scripts/sync-review-tools.ps1'
             $reviewFixture.BadChecksum = $true
             $caught = $false
@@ -132,6 +175,11 @@ try {
             }
             $reviewFixture.BadChecksum = $false
             $output = & $reviewScript -UserHome $reviewHome -LocalData $reviewLocal | Out-String
+            $installed = Join-Path $reviewLocal 'plannotator/plannotator.exe'
+            if ((& $installed --version) -ne 'plannotator 0.40.1' -or
+                $reviewFixture.Downloads -notcontains 'https://github.com/backnotprop/plannotator/releases/download/v0.40.1/plannotator-win32-arm64.exe') {
+                throw '未安装对应 Windows ARM64 的官方稳定版。'
+            }
             if ($output -notmatch '旧计划 Hook' -or $reviewFixture.Codex -ne '0.200.0' -or
                 [IO.File]::ReadAllText($existingSkill) -ne '个人技能' -or [IO.File]::ReadAllText($hooksPath) -ne '{"Stop":"plannotator plan"}') {
                 throw '审阅工具初始化未保留现有配置或未更新 Codex CLI。'
@@ -143,11 +191,71 @@ try {
             }
             [IO.File]::WriteAllText($guide, '个人导览', $utf8)
             $reviewFixture.Downloads.Clear()
+            $reviewFixture.ReleaseChecks = 0
             & $reviewScript -UserHome $reviewHome -LocalData $reviewLocal | Out-Null
-            if ($reviewFixture.Downloads.Count -ne 0 -or [IO.File]::ReadAllText($guide) -ne '个人导览') {
+            if ($reviewFixture.ReleaseChecks -ne 1 -or $reviewFixture.Downloads.Count -ne 0 -or [IO.File]::ReadAllText($guide) -ne '个人导览') {
                 throw '重跑应复用工具并保留个人导览。'
             }
-        } finally { $env:PROCESSOR_ARCHITECTURE = $originalArchitecture }
+            $env:PROCESSOR_ARCHITEW6432 = $null
+            $reviewFixture.Tag = 'v0.40.2'
+            if ($isNativeWindows) {
+                $inUse = [IO.File]::Open($installed, [IO.FileMode]::Open, [IO.FileAccess]::Read, [IO.FileShare]::ReadWrite)
+                try { $output = & $reviewScript -UserHome $reviewHome -LocalData $reviewLocal 3>&1 | Out-String }
+                finally { $inUse.Dispose() }
+                if ((& $installed --version) -ne 'plannotator 0.40.1' -or -not $output.Contains('保留当前版本')) {
+                    throw 'Windows 上正在使用的版本无法替换时，应保留该版本并报告原因。'
+                }
+            }
+            & $reviewScript -UserHome $reviewHome -LocalData $reviewLocal | Out-Null
+            if ((& $installed --version) -ne 'plannotator 0.40.2' -or [IO.File]::ReadAllText($guide) -ne '个人导览' -or
+                [IO.File]::ReadAllText($existingSkill) -ne '个人技能' -or [IO.File]::ReadAllText($hooksPath) -ne '{"Stop":"plannotator plan"}' -or
+                $reviewFixture.Downloads -notcontains 'https://github.com/backnotprop/plannotator/releases/download/v0.40.2/plannotator-win32-x64.exe') {
+                throw '重跑应更新受管 Plannotator 并保留个人配置。'
+            }
+
+            $reviewFixture.Tag = 'v0.40.1'
+            & $reviewScript -UserHome $reviewHome -LocalData $reviewLocal | Out-Null
+            if ((& $installed --version) -ne 'plannotator 0.40.2') { throw '官方稳定标签回退时应保留已有较新版本。' }
+
+            $reviewFixture.Tag = 'v0.40.3'
+            foreach ($failure in @(
+                @{ Setting = 'BadDownload'; Message = '无法下载 Plannotator v0.40.3' }
+                @{ Setting = 'BadChecksum'; Message = '官方校验和不匹配' }
+                @{ Setting = 'Prerelease'; Message = '未返回有效的 Plannotator 稳定版本' }
+                @{ Setting = $null; Message = '候选程序未通过版本或审阅能力验证' }
+            )) {
+                if ($failure.Setting) { $reviewFixture[$failure.Setting] = $true }
+                $output = & $reviewScript -UserHome $reviewHome -LocalData $reviewLocal 3>&1 | Out-String
+                if ((& $installed --version) -ne 'plannotator 0.40.2' -or -not $output.Contains($failure.Message) -or
+                    -not $output.Contains('保留当前版本') -or [IO.File]::ReadAllText($guide) -ne '个人导览') {
+                    throw "更新失败时应报告原因并保留版本及导览。$output"
+                }
+                if ($failure.Setting) { $reviewFixture[$failure.Setting] = $false }
+            }
+
+            $reviewFixture.ReleaseChecks = 0
+            $manualAsset = Join-Path $testRoot 'fixture-v0.40.1.exe'
+            if ($isNativeWindows) {
+                $externalBinary = Join-Path $stubDir 'plannotator.cmd'
+                [IO.File]::WriteAllText($externalBinary, "@echo off`r`n`"$manualAsset`" %*`r`n", $utf8)
+            } else {
+                $externalBinary = Join-Path $stubDir 'plannotator.exe'
+                [IO.File]::Copy($manualAsset, $externalBinary)
+            }
+            & $reviewScript -UserHome $reviewHome -LocalData $reviewLocal | Out-Null
+            if ((& $externalBinary --version) -ne 'plannotator 0.40.1' -or $reviewFixture.ReleaseChecks -ne 0) {
+                throw 'PATH 上其他渠道的 Plannotator 应继续由原渠道管理。'
+            }
+            [IO.File]::Delete($externalBinary)
+            [IO.File]::Copy($manualAsset, $installed, $true)
+            & $reviewScript -UserHome $reviewHome -LocalData $reviewLocal | Out-Null
+            if ((& $installed --version) -ne 'plannotator 0.40.1' -or $reviewFixture.ReleaseChecks -ne 0) {
+                throw '应保留在相同安装位置手动替换且已无法确证来源的 Plannotator。'
+            }
+        } finally {
+            $env:PROCESSOR_ARCHITECTURE = $originalArchitecture
+            $env:PROCESSOR_ARCHITEW6432 = $originalTranslatedArchitecture
+        }
     }
 
     $brokenDir = Join-Path $testRoot 'broken'
@@ -168,6 +276,7 @@ try {
 } finally {
     $env:CODEX_HOME = $originalCodexHome
     $env:PATH = $originalPath
+    $env:CODEX_INIT_TEST_REVIEW_DATA = $originalReviewData
     if (Test-Path -LiteralPath $testRoot) {
         Remove-Item -LiteralPath $testRoot -Recurse -Force
     }

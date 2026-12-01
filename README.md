@@ -39,7 +39,7 @@ PowerShell 脚本受系统执行策略管理；遇到限制时按 [INSTALL.md](I
 
 - 同步全局 Codex `AGENTS.md` 托管规则；
 - 安装并配置 Rust Token Killer（RTK）；
-- 安装或复用 Plannotator，准备「问 Agent」所需的 Codex CLI，补齐机器级审阅设置；
+- 安装 Plannotator 官方稳定版、更新受管安装或复用其他渠道的 CLI，同时准备「问 Agent」所需的 Codex CLI 和机器级审阅设置。
 - 验证命令与全局配置状态。
 
 ## 仓库结构
