@@ -77,8 +77,13 @@ function Sync-CodexCli {
 }
 
 function Get-Plannotator {
-    $name = if ([Environment]::OSVersion.Platform -eq [PlatformID]::Win32NT) { 'plannotator' } else { 'plannotator.exe' }
-    return Get-Command $name -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
+    if ([Environment]::OSVersion.Platform -ne [PlatformID]::Win32NT) {
+        return Get-Command 'plannotator.exe' -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
+    }
+    return Get-Command 'plannotator' -CommandType Application -All -ErrorAction SilentlyContinue |
+        Where-Object { $_.Path -match '^(?:[A-Za-z]:[\\/]|[\\]{2})' -and
+            [IO.Path]::GetExtension($_.Path) -in @('.exe', '.cmd', '.bat') } |
+        Select-Object -First 1
 }
 
 function Test-Plannotator([string]$Executable, [string]$ExpectedVersion) {
