@@ -145,14 +145,14 @@ sh ./scripts/sync-review-tools.sh
 .\scripts\sync-review-tools.ps1
 ```
 
-- **Codex CLI。** 从 OpenAI 官方渠道核对稳定版。已有版本满足要求时直接复用。缺失时安装官方独立版。旧版优先执行 `codex update`，较早版本沿已识别的原安装方式更新。来源不明确时报告路径及所需版本。
+- **Codex CLI。** 从 OpenAI 官方渠道核对稳定版。已有版本满足要求时直接复用。缺失时安装官方独立版。旧版优先执行 `codex update`，较早版本沿已识别的原安装方式更新。来源不明确时报告路径及所需版本。Windows 原生环境的官方独立版默认将命令放在 `%LOCALAPPDATA%\Programs\OpenAI\Codex\bin`，设置 `CODEX_INSTALL_DIR` 时使用指定目录。 [官方 Windows 安装脚本](https://releases.openai.com/codex/install.ps1)
 - **Plannotator。** 首次安装从 GitHub 获取官方最新稳定版，校验对应平台资产的 SHA-256，并验证版本及 `annotate --gate --json --result-file`、`review --patch-file --gate --json` 能力。重跑时，只会升级位于原安装目录且 SHA-256 与 `.plannotator.codex-init` 安装回执一致的程序。同版或更新版直接复用，下载、校验或候选程序验证失败时保留当前可用版本并报告原因。Homebrew、手动安装以及缺少有效回执的旧安装继续按各自的渠道管理。
 - 新装后确保本机 Codex 的 `PATH` 能找到 CLI。macOS、Linux 和 WSL 的默认位置是 `~/.local/bin`，Windows 默认是 `%LOCALAPPDATA%\plannotator`。Windows 安装时将该目录补入用户 PATH。
 - **个人配置。**
   - 中文 Guided Review 指令保存在 `plannotator data-dir` 返回的目录下，文件名为 `guide-instructions.md`。Windows 原生环境的默认路径为 `%USERPROFILE%\.plannotator\guide-instructions.md`，实际位置以命令输出为准。仅在文件缺失时写入。 [官方数据目录说明](https://docs.plannotator.ai/open-source/reference/configuration#where-settings-live)
   - 共享技能目录在 Windows 原生环境为 `%USERPROFILE%\.agents\skills\`，在 macOS、Linux 和 WSL 为 `~/.agents/skills/`。缺失的 `plannotator`、`plannotator-annotate`、`plannotator-last`、`plannotator-review` 继续从官方 `v0.29.3` 技能模板补齐，这组模板独立于 CLI 的升级。 [官方技能模板](https://github.com/backnotprop/plannotator/tree/v0.29.3/apps/skills/core)
   - 保留同名个人技能、导览、Hook 和 MCP 配置。发现旧 Plannotator 配置时报告位置，由用户决定如何处理。
-- **复验。** 重新打开发起审阅的 Codex 或终端，核对 `plannotator --version`、`plannotator data-dir` 和 `codex --version`。使用「问 Agent」时运行 `codex login` 完成首次登录。若异常中断后残留 `~/.codex-init-review-tools.lock`，先确认没有安装进程，再清理空锁目录并重跑。
+- **复验。** 重新打开发起审阅的 Codex 或终端，核对 `plannotator --version`、`plannotator data-dir` 和 `codex --version`。使用「问 Agent」时运行 `codex login` 完成首次登录。初始化异常中断后若有遗留锁，先确认相关安装进程已退出，再清理空锁目录并重跑。Windows 原生环境的锁目录为 `%USERPROFILE%\.codex-init-review-tools.lock`，macOS、Linux 和 WSL 为 `~/.codex-init-review-tools.lock`。
 
 每个项目的 Spec、Design 和最终代码审阅由 ai-dev-kit 项目同步接入。 [ai-dev-kit](https://github.com/Today-Weekly-Release-Company/ai-dev-kit) · [Codex CLI 官方说明](https://learn.chatgpt.com/docs/codex/cli#install-codex) · [Plannotator 官方最新稳定版](https://github.com/backnotprop/plannotator/releases/latest)
 
