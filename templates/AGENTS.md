@@ -1,4 +1,4 @@
-# codex-init 全局开发规则
+# agent-init 全局开发规则
 
 ## 回复输出风格
 
