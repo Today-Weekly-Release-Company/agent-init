@@ -72,7 +72,7 @@ printf '%s\n' "$(plannotator data-dir)/guide-instructions.md"
 
 ## Playwright 浏览器自动化
 
-需要让 Agent 复用当前 Chrome 登录态时，按下面的步骤接入。
+Playwright 技能仅在需要浏览器自动化时按需安装和使用，例如测试前端页面。需要让 Agent 复用当前 Chrome 登录态时，按下面的步骤接入。
 
 1. 用 Node.js 20 或更新版本安装 CLI，并确认能运行。
 
@@ -81,10 +81,24 @@ printf '%s\n' "$(plannotator data-dir)/guide-instructions.md"
    playwright-cli --version
    ```
 
-2. 为所用 Agent 安装 [团队 Playwright 技能](.agents/skills/playwright-cli)。以下示例安装到 Codex 用户级技能目录。Cursor 改用 `-a cursor`。Windows 原生 PowerShell 可使用 `npm.cmd`、`npx.cmd` 和 `playwright-cli.cmd`。
+2. 按实际使用的客户端安装 [团队 Playwright 技能](.agents/skills/playwright-cli)。这一步需要 Node.js 22.20.0 或更新版本。Windows 原生 PowerShell 可使用 `npm.cmd`、`npx.cmd` 和 `playwright-cli.cmd`。
+
+   **Codex**，安装到 `~/.agents/skills/`。
 
    ```sh
-   npx skills add https://github.com/Today-Weekly-Release-Company/agent-init/tree/main/.agents/skills/playwright-cli --skill playwright-cli -a codex -g -y
+   npx --yes skills@1.7.6 add https://github.com/Today-Weekly-Release-Company/agent-init/tree/main/.agents/skills/playwright-cli --skill playwright-cli -a codex -g -y
+   ```
+
+   **Claude Code**，复制到 `~/.claude/skills/`。
+
+   ```sh
+   npx --yes skills@1.7.6 add https://github.com/Today-Weekly-Release-Company/agent-init/tree/main/.agents/skills/playwright-cli --skill playwright-cli -a claude-code --copy -g -y
+   ```
+
+   **Universal**。所用客户端支持读取 `~/.agents/skills/` 时，可安装到这个共享目录。其他客户端请按对应文档选择 `-a` 的目标，例如 Cursor 使用 `-a cursor`。 [Skills CLI 支持的客户端](https://github.com/vercel-labs/skills/blob/main/docs/agents.md)
+
+   ```sh
+   npx --yes skills@1.7.6 add https://github.com/Today-Weekly-Release-Company/agent-init/tree/main/.agents/skills/playwright-cli --skill playwright-cli -a universal -g -y
    ```
 
    也可用 `playwright-cli install --skills=agents --global` 安装官方技能。团队技能默认通过扩展连接现有 Chrome，浏览器产物放在项目的 `.playwright-cli/`。 [官方 CLI 与技能说明](https://github.com/microsoft/playwright-cli#installing-skills)
