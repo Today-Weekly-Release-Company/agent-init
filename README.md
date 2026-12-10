@@ -1,14 +1,14 @@
-# codex-init
+# agent-init
 
-codex-init 用于初始化和更新 Codex 开发环境，统一配置团队开发工具与全局 `AGENTS.md` 规则。
+agent-init 用于初始化和更新 Codex 开发环境，统一配置团队开发工具与全局 `AGENTS.md` 规则。
 
 ## 安装或更新
 
 把这段话发给 Codex。
 
 ```text
-请按这个仓库的 INSTALL.md 安装或增量更新 codex-init。
-https://github.com/Today-Weekly-Release-Company/codex-init
+请按这个仓库的 INSTALL.md 安装或增量更新 agent-init。
+https://github.com/Today-Weekly-Release-Company/agent-init
 ```
 
 已有安装可直接复用。详见 [增量更新步骤](INSTALL.md#更新已有安装)。
@@ -18,16 +18,16 @@ https://github.com/Today-Weekly-Release-Company/codex-init
 macOS、Linux、WSL 可运行：
 
 ```bash
-git clone https://github.com/Today-Weekly-Release-Company/codex-init.git
-cd codex-init
+git clone https://github.com/Today-Weekly-Release-Company/agent-init.git
+cd agent-init
 ./install.sh
 ```
 
 Windows 原生 PowerShell 使用对应入口：
 
 ```powershell
-git clone https://github.com/Today-Weekly-Release-Company/codex-init.git
-Set-Location codex-init
+git clone https://github.com/Today-Weekly-Release-Company/agent-init.git
+Set-Location agent-init
 .\install.ps1
 ```
 
@@ -46,7 +46,7 @@ PowerShell 脚本受系统执行策略管理；遇到限制时按 [INSTALL.md](I
 
 ### 修改 Guided Review 的默认指令
 
-Guided Review 会把代码差异整理成分段导览。可以手动编辑 Plannotator 数据目录下的 `guide-instructions.md`，调整导览语言、篇幅和需要重点讲解的内容。codex-init 在这个文件缺失时提供[中文默认模板](templates/plannotator/guide-instructions.md)，日常调整直接改本机的文件。 [官方导览说明](https://docs.plannotator.ai/open-source/workflows/agent-reviews#choose-a-review-job) · [官方指令读取规则](https://github.com/backnotprop/plannotator/blob/v0.29.3/packages/shared/guide-instructions-store.ts#L13-L30)
+Guided Review 会把代码差异整理成分段导览。可以手动编辑 Plannotator 数据目录下的 `guide-instructions.md`，调整导览语言、篇幅和需要重点讲解的内容。agent-init 在这个文件缺失时提供[中文默认模板](templates/plannotator/guide-instructions.md)，日常调整直接改本机的文件。 [官方导览说明](https://docs.plannotator.ai/open-source/workflows/agent-reviews#choose-a-review-job) · [官方指令读取规则](https://github.com/backnotprop/plannotator/blob/v0.29.3/packages/shared/guide-instructions-store.ts#L13-L30)
 
 **Windows 原生 PowerShell**
 

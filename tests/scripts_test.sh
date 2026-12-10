@@ -34,7 +34,7 @@ AGENTS_FILE="$TEST_HOME/.codex/AGENTS.md"
 [ "$(grep -Fc '<!-- AI_DEV_KIT_START -->' "$AGENTS_FILE")" -eq 1 ]
 grep -Fq '# 用户已有规则' "$AGENTS_FILE"
 grep -Fq '保留其他工具托管内容' "$AGENTS_FILE"
-grep -Fq '# codex-init 全局开发规则' "$AGENTS_FILE"
+grep -Fq '# agent-init 全局开发规则' "$AGENTS_FILE"
 [ -f "$AGENTS_FILE.ai-dev-kit.bak" ]
 
 cat > "$STUB_BIN/rtk" <<'EOF'

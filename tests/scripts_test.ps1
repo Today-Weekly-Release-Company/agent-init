@@ -39,7 +39,7 @@ try {
         [regex]::Matches($secondSync, '(?m)^<!-- AI_DEV_KIT_START -->\r?$').Count -ne 1 -or
         -not $secondSync.Contains('# 用户已有规则') -or
         -not $secondSync.Contains('保留其他工具托管内容') -or
-        -not $secondSync.Contains('# codex-init 全局开发规则') -or
+        -not $secondSync.Contains('# agent-init 全局开发规则') -or
         -not (Test-Path -LiteralPath "$agentsPath.ai-dev-kit.bak")) {
         throw '全局 AGENTS.md 同步未通过幂等与保留检查。'
     }

@@ -1,4 +1,4 @@
-# codex-init 安装执行手册
+# agent-init 安装执行手册
 
 本文档供 Codex 或其他具备终端能力的 AI Agent 执行。根据用户当前环境安装或增量更新套件，并保留已有配置。
 
@@ -22,6 +22,8 @@
 
 ## 更新已有安装
 
+已有克隆的 `origin` 若仍使用更名前的地址，在仓库根目录运行 `git remote set-url origin https://github.com/Today-Weekly-Release-Company/agent-init.git`。
+
 先获取本仓库最新版本，再根据新版手册检查本地状态。复用已可用的工具和现有配置，补齐适用于当前环境的新组件。完整安装或单独运行审阅工具入口时，按稳定版策略检查 Codex CLI。RTK 的版本升级单独处理。
 
 已有克隆位于干净的 `main`、没有独立的本地提交，且 `origin` 指向本仓库时，在仓库根目录执行以下命令，适用于 macOS 和 Windows。
@@ -39,8 +41,8 @@ git pull --ff-only origin main
 首次安装时可使用现有的官方克隆。更新已有安装时，按上一节获取最新版本。需要临时克隆时，先创建临时目录，再执行以下命令。
 
 ```bash
-git clone --depth 1 https://github.com/Today-Weekly-Release-Company/codex-init.git
-cd codex-init
+git clone --depth 1 https://github.com/Today-Weekly-Release-Company/agent-init.git
+cd agent-init
 ```
 
 安装或更新完成后清理本次创建的临时克隆目录。用户主动选择的长期目录予以保留。
