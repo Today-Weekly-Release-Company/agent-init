@@ -4,6 +4,8 @@
 
 ## 安装或更新
 
+已有克隆的 `origin` 若仍使用更名前的地址，在仓库根目录运行 `git remote set-url origin https://github.com/Today-Weekly-Release-Company/agent-init.git`。
+
 首次安装使用 [README 的克隆和安装命令](README.md#安装)。更新已有克隆时，先检查当前分支、工作区和远端。没有本地改动且可以快进时运行 `git pull --ff-only origin main`，再重跑安装器。保留用户日常使用的克隆和本地提交。
 
 - macOS、Linux、WSL 运行 `./install.sh`。

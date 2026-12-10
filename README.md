@@ -7,7 +7,7 @@ agent-init 为当前用户准备 Agent CLI、全局开发规则、RTK、Plannota
 macOS、Linux 和 WSL
 
 ```sh
-git clone https://github.com/Today-Weekly-Release-Company/codex-init.git agent-init
+git clone https://github.com/Today-Weekly-Release-Company/agent-init.git
 cd agent-init
 ./install.sh
 ```
@@ -15,12 +15,12 @@ cd agent-init
 Windows 原生 PowerShell 或命令提示符
 
 ```powershell
-git clone https://github.com/Today-Weekly-Release-Company/codex-init.git agent-init
+git clone https://github.com/Today-Weekly-Release-Company/agent-init.git
 cd agent-init
 .\install.ps1
 ```
 
-命令提示符中运行 `install.cmd`。入口会准备 PowerShell 7.7.1 或更高的稳定版，再使用 `pwsh.exe` 完成初始化。遇到执行策略或依赖问题，请查看 [安装手册](INSTALL.md)。已有克隆可按手册更新后重跑，`codex-init` 是原仓库地址。
+命令提示符中运行 `install.cmd`。入口会准备 PowerShell 7.7.1 或更高的稳定版，再使用 `pwsh.exe` 完成初始化。遇到执行策略或依赖问题，请查看 [安装手册](INSTALL.md)。已有克隆可按手册更新后重跑。
 
 | 安装目标 | 全局开发规则 | 导览兜底 CLI |
 | --- | --- | --- |
@@ -84,7 +84,7 @@ printf '%s\n' "$(plannotator data-dir)/guide-instructions.md"
 2. 为所用 Agent 安装 [团队 Playwright 技能](.agents/skills/playwright-cli)。以下示例安装到 Codex 用户级技能目录。Cursor 改用 `-a cursor`。Windows 原生 PowerShell 可使用 `npm.cmd`、`npx.cmd` 和 `playwright-cli.cmd`。
 
    ```sh
-   npx skills add https://github.com/Today-Weekly-Release-Company/codex-init/tree/main/.agents/skills/playwright-cli --skill playwright-cli -a codex -g -y
+   npx skills add https://github.com/Today-Weekly-Release-Company/agent-init/tree/main/.agents/skills/playwright-cli --skill playwright-cli -a codex -g -y
    ```
 
    也可用 `playwright-cli install --skills=agents --global` 安装官方技能。团队技能默认通过扩展连接现有 Chrome，浏览器产物放在项目的 `.playwright-cli/`。 [官方 CLI 与技能说明](https://github.com/microsoft/playwright-cli#installing-skills)
